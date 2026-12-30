@@ -31,6 +31,7 @@ ul{list-style:none;margin:0;padding:0}
 li{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #35120660}
 li div{flex:1;min-width:0}li b,li span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 li b{font-weight:500}li span{font-size:15px;font-weight:400;color:#d9532a}
+li img{width:52px;height:52px;border-radius:7px;background:#160702;flex:none;object-fit:cover}
 li button{height:46px;padding:0 14px;font-size:16px}
 #hinweis{position:fixed;left:16px;right:16px;bottom:max(20px,env(safe-area-inset-bottom));margin:auto;max-width:528px;background:#ff4a14;color:#000;border-radius:10px;padding:14px 18px;text-align:center}
 </style></head><body>
@@ -118,6 +119,10 @@ async function kam(kanal, b, alt) {
     zuletzt = Date.now(); versuche = 0; standAt = Date.now() - (alt ? Math.max(0, Date.now() - m.t) : 0); stand = m; male(); return;
   }
   zuletzt = Date.now();
+  if (m.b) { // Cover zu den Treffern
+    for (const [k, j] of m.b) if (/^[A-Za-z0-9+/=]+$/.test(j)) for (const p of $('treffer').querySelectorAll('img')) if (p.dataset.k === k) p.src = 'data:image/jpeg;base64,' + j;
+    return;
+  }
   const f = offen[m.i]; delete offen[m.i]; if (f) f(m);
 }
 function frag(o, dauer) {
@@ -125,9 +130,11 @@ function frag(o, dauer) {
 }
 
 // ---- Anzeige ----
-function zeile(a, b, taste) {
+const LEER = $('cover').getAttribute('src');
+let lauf = 0, frage = '', warte;
+function zeile(a, b, taste, bild) {
   const l = document.createElement('li'), d = document.createElement('div'), t = document.createElement('b'), s = document.createElement('span');
-  t.textContent = a; s.textContent = b; d.append(t, s); l.append(d); if (taste) l.append(taste); return l;
+  t.textContent = a; s.textContent = b; d.append(t, s); if (bild) { const p = document.createElement('img'); p.alt = ''; p.src = LEER; p.dataset.k = bild; l.append(p); } l.append(d); if (taste) l.append(taste); return l;
 }
 function lage() { const ok = stand && Date.now() - zuletzt < 100000; $('lage').textContent = ok ? '' : stand || versuche > 3 ? 'Das Handy im Auto ist gerade nicht erreichbar.' : 'Verbindet mit dem Auto …'; }
 function bild() { const p = cover && stand && cover.c === stand.c && /^[A-Za-z0-9+/=]+$/.test(cover.j); $('cover').style.visibility = p ? '' : 'hidden'; if (p) $('cover').src = 'data:image/jpeg;base64,' + cover.j; }
@@ -144,22 +151,25 @@ $('lauf').append(...Array.from({length: 24}, () => document.createElement('i')))
 setInterval(() => { if (!$('app').hidden) { balken(); lage(); } }, 1000);
 setInterval(da, 60000);
 
-$('suche').onsubmit = async e => {
-  e.preventDefault();
-  const q = $('wort').value.trim();
-  if (!q) return;
-  $('wort').blur(); $('los').disabled = true; $('gefunden').hidden = false; $('fund').textContent = 'Sucht …'; $('treffer').replaceChildren();
+$('suche').onsubmit = e => { e.preventDefault(); $('wort').blur(); suche(); };
+// Beim Tippen sucht es mit, sobald man kurz innehaelt
+$('wort').oninput = () => { clearTimeout(warte); warte = setTimeout(() => { const q = $('wort').value.trim(); if (q !== frage && q.length !== 1) suche(); }, 350); };
+async function suche() {
+  clearTimeout(warte);
+  const q = frage = $('wort').value.trim(), id = ++lauf;
+  if (!q) { $('gefunden').hidden = true; $('treffer').replaceChildren(); return; }
+  $('gefunden').hidden = false; $('fund').textContent = 'Sucht …'; // die alten Treffer bleiben so lange stehen
   const m = await frag({q}, 25000);
-  $('los').disabled = false;
+  if (id !== lauf) return; // inzwischen weiter getippt
   const l = m && m.l || [];
   $('fund').textContent = l.length ? 'Treffer' : m ? m.s || 'Nichts gefunden' : 'Keine Antwort vom Handy im Auto. Versuch es noch einmal.';
   $('treffer').replaceChildren(...l.map(x => {
     const t = document.createElement('button');
     t.textContent = 'Wünschen'; t.setAttribute('aria-label', x[1] + ' wünschen');
     t.onclick = async () => { t.disabled = true; t.textContent = 'Schickt …'; const r = await frag({w: x[0]}, 12000); hinweis(r ? r.s : 'Keine Antwort. Versuch es noch einmal.'); t.textContent = r ? 'Gewünscht' : 'Wünschen'; t.disabled = !!r; };
-    return zeile(x[1], x[2], t);
+    return zeile(x[1], x[2], t, x[0]);
   }));
-};
+}
 $('namen').onsubmit = e => { e.preventDefault(); const n = $('name').value.trim(); if (!n) return; merk('name', n); los(); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('app').hidden && !zu) { if (!ws || ws.readyState > 1) { dran++; verbinde(); } else da(); } });
 window.addEventListener('hashchange', () => location.reload());
